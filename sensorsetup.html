@@ -384,7 +384,11 @@ instructions in the video:</strong></p>
  * 
  * 
  */
-
+/*
+ * Air Quality Kit for FNR498 with Ultra Low Power Mode - Particle Boron
+ * Setup sensor and connect to MyGeoHub
+ * Modified to include 15-minute sleep cycles for extended battery life using cellular
+ */
 #include &quot;Particle.h&quot;
 
 SYSTEM_THREAD(ENABLED);
@@ -414,7 +418,7 @@ void updateDisplay(int temp, int humidity, int pressure, String airQuality, int 
 AirQualitySensor aqSensor(AQS_PIN);
 Adafruit_BME280 bme;
 
-// Power management variables for Particle Argon (WiFi)
+// Power management variables for Particle Boron (Cellular)
 const unsigned long MEASUREMENT_TIME = 900000;   // 15 minutes active time for dust sensor readings
 const unsigned long SLEEP_PERIOD = 15 * 60;     // 15 minutes sleep in seconds
 unsigned long activeStartTime = 0;
@@ -452,15 +456,15 @@ void setup()
     // Wait for serial to be ready (optional, for debugging)
     waitFor(Serial.isConnected, 10000);
     
-    // Start with WiFi on
-    WiFi.on();
+    // Start with cellular on
+    Cellular.on();
     Particle.connect();
     
     // Initialize all sensors and display
     initializeSensors();
     initializeDisplay();
     
-    Serial.println(&quot;Air Quality sensor started with WiFi power management&quot;);
+    Serial.println(&quot;Air Quality sensor started with cellular power management&quot;);
     activeStartTime = millis();
     lastInterval = millis();
     measurementTaken = false;
@@ -569,8 +573,8 @@ void takeSensorMeasurements() {
 void publishSensorData() {
     // Wait for cloud connection if needed
     if (!Particle.connected()) {
-        Serial.println(&quot;Waiting for cloud connection...&quot;);
-        waitFor(Particle.connected, 60000); // Extended timeout for WiFi
+        Serial.println(&quot;Waiting for cellular cloud connection...&quot;);
+        waitFor(Particle.connected, 120000); // Extended timeout for cellular (2 minutes)
     }
     
     if (Particle.connected()) {
@@ -579,7 +583,7 @@ void publishSensorData() {
             &quot;{\&quot;temp\&quot;:\&quot;%.2f\&quot;, \&quot;pressure\&quot;:\&quot;%.1f\&quot;, \&quot;humidity\&quot;:\&quot;%.2f\&quot;, \&quot;aq_slope\&quot;:\&quot;%.2f\&quot;, \&quot;voc_level\&quot;:\&quot;%.3f\&quot;, \&quot;lowpulseoccupancy\&quot;:\&quot;%.2f\&quot;, \&quot;dust\&quot;:\&quot;%.1f\&quot;, \&quot;deviceid\&quot;:\&quot;%s\&quot;}&quot;, 
             field1, field2, field3, field4, field5, field6, field7, MySiteID);
         
-        Serial.println(&quot;Publishing sensor data...&quot;);
+        Serial.println(&quot;Publishing sensor data via cellular...&quot;);
         Serial.println(msg);
         
         bool published = Particle.publish(eventName, msg, PRIVATE, NO_ACK);
@@ -590,9 +594,9 @@ void publishSensorData() {
         }
         
         // Give time for publish to complete
-        delay(2000);
+        delay(3000); // Slightly longer for cellular
     } else {
-        Serial.println(&quot;No cloud connection - skipping publish&quot;);
+        Serial.println(&quot;No cellular connection - skipping publish&quot;);
     }
 }
 
@@ -612,13 +616,13 @@ void enterSleepMode() {
     // Clear display to save power
     SeeedOled.clearDisplay();
     
-    Serial.println(&quot;Turning off WiFi...&quot;);
+    Serial.println(&quot;Turning off cellular modem...&quot;);
     
     // Disconnect from Particle Cloud
     Particle.disconnect();
     
-    // Turn off WiFi
-    WiFi.off();
+    // Turn off cellular modem
+    Cellular.off();
     
     // Give sensors time to complete any operations
     delay(2000);
@@ -652,13 +656,13 @@ void wakeUp() {
     // Reinitialize display
     initializeDisplay();
     
-    Serial.println(&quot;Turning WiFi back on...&quot;);
+    Serial.println(&quot;Turning cellular back on...&quot;);
     
-    // Turn WiFi back on
-    WiFi.on();
+    // Turn cellular back on
+    Cellular.on();
     
-    // Give WiFi time to establish connection
-    delay(3000);
+    // Give cellular time to establish connection
+    delay(5000); // Cellular typically takes longer than WiFi
     
     // Reconnect to Particle Cloud
     Particle.connect();
