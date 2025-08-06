@@ -14,7 +14,7 @@
 
 <title>Particle Argon Setup</title>
 
-<script src="site_libs/header-attrs-2.22/header-attrs.js"></script>
+<script src="site_libs/header-attrs-2.29/header-attrs.js"></script>
 <script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link href="site_libs/bootstrap-3.3.5/css/cosmo.min.css" rel="stylesheet" />
@@ -33,8 +33,8 @@
 <script src="site_libs/navigation-1.1/tabsets.js"></script>
 <link href="site_libs/highlightjs-9.12.0/textmate.css" rel="stylesheet" />
 <script src="site_libs/highlightjs-9.12.0/highlight.js"></script>
-<link href="site_libs/font-awesome-6.4.2/css/all.min.css" rel="stylesheet" />
-<link href="site_libs/font-awesome-6.4.2/css/v4-shims.min.css" rel="stylesheet" />
+<link href="site_libs/font-awesome-6.5.2/css/all.min.css" rel="stylesheet" />
+<link href="site_libs/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet" />
 
 <style type="text/css">
   code{white-space: pre-wrap;}
@@ -267,10 +267,10 @@ $(document).ready(function () {
   </a>
 </li>
 <li>
-  <a href="http://ecosystemscience.io:3838/Data_Dashboard/">
+  <a href="datasources.html">
     <span class="fa fa-columns"></span>
      
-    DataDash
+    Data Synthesis
   </a>
 </li>
 <li>
@@ -384,6 +384,7 @@ instructions in the video:</strong></p>
  * 
  * 
  */
+
 #include &quot;Particle.h&quot;
 
 SYSTEM_THREAD(ENABLED);
@@ -393,12 +394,32 @@ SYSTEM_THREAD(ENABLED);
 #include &quot;SeeedOLED.h&quot;
 #include &quot;JsonParserGeneratorRK.h&quot;
 
+// Function prototypes
+void takeSensorMeasurements();
+void publishSensorData();
+void enterSleepMode();
+void wakeUp();
+void initializeSensors();
+void initializeDisplay();
+int getBMEValues(int &amp;temp, int &amp;humidity, int &amp;pressure);
+void getDustSensorReadings();
+String getAirQuality();
+void createEventPayload(int temp, int humidity, int pressure, String airQuality);
+void updateDisplay(int temp, int humidity, int pressure, String airQuality, int qual_int);
+
 #define AQS_PIN A2
 #define DUST_SENSOR_PIN D4
-#define SENSOR_READING_INTERVAL 900000
+#define SENSOR_READING_INTERVAL 900000  // 15 minutes - matches our sleep cycle
 
 AirQualitySensor aqSensor(AQS_PIN);
 Adafruit_BME280 bme;
+
+// Power management variables for Particle Argon (WiFi)
+const unsigned long MEASUREMENT_TIME = 900000;   // 15 minutes active time for dust sensor readings
+const unsigned long SLEEP_PERIOD = 15 * 60;     // 15 minutes sleep in seconds
+unsigned long activeStartTime = 0;
+bool isActive = true;
+bool measurementTaken = false;
 
 unsigned long lastInterval;
 unsigned long lowpulseoccupancy = 0;
@@ -410,9 +431,8 @@ float concentration = 0;
 
 //Keep eventName the same, this helps the webhook forward your data.
 //Change MySiteID to name your device.
-const char * eventName =            &quot;env-vals&quot;;    
+const char * eventName = &quot;env-vals&quot;;    
 const char * MySiteID = &quot;S. Oakland Lafayette IN&quot;;
-
 
 float field1;  
 float field2;  
@@ -424,79 +444,97 @@ float field7;
 float field8;
 char msg[256];       // Character array for the snprintf Publish Payload
 
-
-
-int getBMEValues(int &amp;temp, int &amp;humidity, int &amp;pressure);
-void getDustSensorReadings();
-String getAirQuality();
-void createEventPayload(int temp, int humidity, int pressure, String airQuality);
-void updateDisplay(int temp, int humidity, int pressure, String airQuality, int qual_int);
-
 void setup()
 {
-  Serial.begin(9600);
-  delay(50);
-
-  // Configure the dust sensor pin as an input
-  pinMode(DUST_SENSOR_PIN, INPUT);
-
-  if (aqSensor.init())
-  {
-    Serial.println(&quot;Air Quality Sensor ready.&quot;);
-  }
-  else
-  {
-    Serial.println(&quot;Air Quality Sensor ERROR!&quot;);
-  }
-
-  Wire.begin();
-  SeeedOled.init();
-
-  SeeedOled.clearDisplay();
-  SeeedOled.setNormalDisplay();
-  SeeedOled.setPageMode();
-
-  SeeedOled.setTextXY(2, 0);
-  SeeedOled.putString(&quot;FNR498&quot;);
-  SeeedOled.setTextXY(3, 0);
-  SeeedOled.putString(&quot;Sensors&quot;);
-  SeeedOled.setTextXY(4, 0);
-  SeeedOled.putString(&quot;Initializing&quot;);
-
-  if (bme.begin())
-  {
-    Serial.println(&quot;BME280 Sensor ready.&quot;);
-  }
-  else
-  {
-    Serial.println(&quot;BME280 Sensor ERROR!&quot;);
-  }
-
-delay(5000);
-
-  SeeedOled.setTextXY(5, 0);
-  SeeedOled.putString(&quot;Warm-Up&quot;);
-  
-
-  lastInterval = millis();
+    Serial.begin(9600);
+    delay(50);
+    
+    // Wait for serial to be ready (optional, for debugging)
+    waitFor(Serial.isConnected, 10000);
+    
+    // Start with WiFi on
+    WiFi.on();
+    Particle.connect();
+    
+    // Initialize all sensors and display
+    initializeSensors();
+    initializeDisplay();
+    
+    Serial.println(&quot;Air Quality sensor started with WiFi power management&quot;);
+    activeStartTime = millis();
+    lastInterval = millis();
+    measurementTaken = false;
 }
-
-
-
 
 void loop()
 {
-  int temp, pressure, humidity;
+    if (isActive) {
+        // Continuous dust sensor readings during active period
+        duration = pulseIn(DUST_SENSOR_PIN, LOW);
+        lowpulseoccupancy = lowpulseoccupancy + duration;
+        
+        // Check if it&#39;s time to take full sensor measurements and publish
+        if ((millis() - lastInterval) &gt; SENSOR_READING_INTERVAL &amp;&amp; !measurementTaken) {
+            takeSensorMeasurements();
+            measurementTaken = true;
+        }
+        
+        // Check if active period is complete
+        if (millis() - activeStartTime &gt;= MEASUREMENT_TIME) {
+            enterSleepMode();
+        }
+        
+        // Small delay to prevent excessive CPU usage
+        delay(100);
+    }
+}
 
-  duration = pulseIn(DUST_SENSOR_PIN, LOW);
-  lowpulseoccupancy = lowpulseoccupancy + duration;
+void initializeSensors() {
+    // Configure the dust sensor pin as an input
+    pinMode(DUST_SENSOR_PIN, INPUT);
 
-  if ((millis() - lastInterval) &gt; SENSOR_READING_INTERVAL)
-  {
+    if (aqSensor.init()) {
+        Serial.println(&quot;Air Quality Sensor ready.&quot;);
+    } else {
+        Serial.println(&quot;Air Quality Sensor ERROR!&quot;);
+    }
+
+    if (bme.begin()) {
+        Serial.println(&quot;BME280 Sensor ready.&quot;);
+    } else {
+        Serial.println(&quot;BME280 Sensor ERROR!&quot;);
+    }
+}
+
+void initializeDisplay() {
+    Wire.begin();
+    SeeedOled.init();
+
+    SeeedOled.clearDisplay();
+    SeeedOled.setNormalDisplay();
+    SeeedOled.setPageMode();
+
+    SeeedOled.setTextXY(2, 0);
+    SeeedOled.putString(&quot;FNR498&quot;);
+    SeeedOled.setTextXY(3, 0);
+    SeeedOled.putString(&quot;Sensors&quot;);
+    SeeedOled.setTextXY(4, 0);
+    SeeedOled.putString(&quot;Initializing&quot;);
+
+    delay(2000);
+
+    SeeedOled.setTextXY(5, 0);
+    SeeedOled.putString(&quot;Warm-Up&quot;);
+    delay(3000);
+}
+
+void takeSensorMeasurements() {
+    Serial.println(&quot;Taking full sensor measurements...&quot;);
+    
+    int temp, pressure, humidity;
     String quality = getAirQuality();
-
     int qual_int = aqSensor.slope();
-    //int qual_int = getAirQualityNum();
+    
     Serial.printlnf(&quot;Air Quality: %s&quot;, quality.c_str());
 
     getBMEValues(temp, pressure, humidity);
@@ -508,128 +546,208 @@ void loop()
 
     updateDisplay(temp, humidity, pressure, quality, qual_int);
 
+    // Prepare data for publishing
     field1 = temp;
     field2 = pressure;
     field3 = humidity;
     field4 = aqSensor.slope();
     field5 = aqSensor.getValue();
-      if (lowpulseoccupancy &gt; 0)
-  {
-    field6 = lowpulseoccupancy;
-    field7 = ratio;
-  }
-    lowpulseoccupancy = 0;
-    snprintf(msg, sizeof(msg),&quot;{\&quot;temp\&quot;:\&quot;%.2f\&quot;, \&quot;pressure\&quot;:\&quot;%.1f\&quot;, \&quot;humidity\&quot;:\&quot;%.2f\&quot;, \&quot;aq_slope\&quot;:\&quot;%.2f\&quot;, \&quot;voc_level\&quot;:\&quot;%.3f\&quot;, \&quot;lowpulseoccupancy\&quot;:\&quot;%.2f\&quot;, \&quot;dust\&quot;:\&quot;%.1f\&quot;, \&quot;deviceid\&quot;:\&quot;%s\&quot;}&quot;, field1, field2, field3, field4, field5, field6, field7, MySiteID);
-    Particle.publish(eventName, msg, PRIVATE, NO_ACK);
-
+    
+    if (lowpulseoccupancy &gt; 0) {
+        field6 = lowpulseoccupancy;
+        field7 = ratio;
+    }
+    
+    // Publish the data
+    publishSensorData();
+    
+    // Reset for next cycle
     lowpulseoccupancy = 0;
     lastInterval = millis();
+}
 
+void publishSensorData() {
+    // Wait for cloud connection if needed
+    if (!Particle.connected()) {
+        Serial.println(&quot;Waiting for cloud connection...&quot;);
+        waitFor(Particle.connected, 60000); // Extended timeout for WiFi
+    }
     
-  }
+    if (Particle.connected()) {
+        // Create JSON payload with sensor data (same format as original)
+        snprintf(msg, sizeof(msg),
+            &quot;{\&quot;temp\&quot;:\&quot;%.2f\&quot;, \&quot;pressure\&quot;:\&quot;%.1f\&quot;, \&quot;humidity\&quot;:\&quot;%.2f\&quot;, \&quot;aq_slope\&quot;:\&quot;%.2f\&quot;, \&quot;voc_level\&quot;:\&quot;%.3f\&quot;, \&quot;lowpulseoccupancy\&quot;:\&quot;%.2f\&quot;, \&quot;dust\&quot;:\&quot;%.1f\&quot;, \&quot;deviceid\&quot;:\&quot;%s\&quot;}&quot;, 
+            field1, field2, field3, field4, field5, field6, field7, MySiteID);
+        
+        Serial.println(&quot;Publishing sensor data...&quot;);
+        Serial.println(msg);
+        
+        bool published = Particle.publish(eventName, msg, PRIVATE, NO_ACK);
+        if (published) {
+            Serial.println(&quot;Data published successfully to webhook&quot;);
+        } else {
+            Serial.println(&quot;Failed to publish data&quot;);
+        }
+        
+        // Give time for publish to complete
+        delay(2000);
+    } else {
+        Serial.println(&quot;No cloud connection - skipping publish&quot;);
+    }
 }
 
-
-
-
-
-
-
-
-String getAirQuality()
-{
-  int quality = aqSensor.slope();
-  String qual = &quot;None&quot;;
-
-  if (quality == AirQualitySensor::FORCE_SIGNAL)
-  {
-    qual = &quot;Danger&quot;;
-  }
-  else if (quality == AirQualitySensor::HIGH_POLLUTION)
-  {
-    qual = &quot;High Pollution&quot;;
-  }
-  else if (quality == AirQualitySensor::LOW_POLLUTION)
-  {
-    qual = &quot;Low Pollution&quot;;
-  }
-  else if (quality == AirQualitySensor::FRESH_AIR)
-  {
-    qual = &quot;Fresh Air&quot;;
-  }
-
-  return qual;
+void enterSleepMode() {
+    Serial.println(&quot;Preparing for ultra low power sleep...&quot;);
+    
+    // Update display before sleep
+    SeeedOled.clearDisplay();
+    SeeedOled.setTextXY(2, 0);
+    SeeedOled.putString(&quot;Entering&quot;);
+    SeeedOled.setTextXY(3, 0);
+    SeeedOled.putString(&quot;Sleep Mode&quot;);
+    SeeedOled.setTextXY(4, 0);
+    SeeedOled.putString(&quot;15 minutes&quot;);
+    delay(2000);
+    
+    // Clear display to save power
+    SeeedOled.clearDisplay();
+    
+    Serial.println(&quot;Turning off WiFi...&quot;);
+    
+    // Disconnect from Particle Cloud
+    Particle.disconnect();
+    
+    // Turn off WiFi
+    WiFi.off();
+    
+    // Give sensors time to complete any operations
+    delay(2000);
+    
+    Serial.println(&quot;Entering 15-minute sleep mode&quot;);
+    Serial.flush(); // Ensure all serial data is sent
+    
+    // Enter ultra low power sleep mode for 15 minutes
+    SystemSleepConfiguration config;
+    config.mode(SystemSleepMode::ULTRA_LOW_POWER)
+          .duration(SLEEP_PERIOD * 1000); // Convert seconds to milliseconds
+    
+    // System will wake up here after 15 minutes
+    SystemSleepResult result = System.sleep(config);
+    
+    // Code resumes here after wake up
+    wakeUp();
 }
 
-int getBMEValues(int &amp;temp, int &amp;pressure, int &amp;humidity)
-{
-  temp = (int)bme.readTemperature();
-  pressure = (int)(bme.readPressure() / 100.0F);
-  humidity = (int)bme.readHumidity();
-
-  return 1;
+void wakeUp() {
+    Serial.begin(9600);
+    delay(1000); // Give serial time to initialize
+    
+    Serial.println(&quot;Waking up from 15-minute sleep...&quot;);
+    Serial.println(&quot;Reinitializing systems...&quot;);
+    
+    // Reinitialize all sensors
+    initializeSensors();
+    delay(1000);
+    
+    // Reinitialize display
+    initializeDisplay();
+    
+    Serial.println(&quot;Turning WiFi back on...&quot;);
+    
+    // Turn WiFi back on
+    WiFi.on();
+    
+    // Give WiFi time to establish connection
+    delay(3000);
+    
+    // Reconnect to Particle Cloud
+    Particle.connect();
+    
+    Serial.println(&quot;Returning to active mode&quot;);
+    
+    // Reset timing variables
+    isActive = true;
+    activeStartTime = millis();
+    lastInterval = millis();
+    measurementTaken = false;
+    lowpulseoccupancy = 0;
+    last_lpo = 0;
 }
 
-void getDustSensorReadings()
-{
-  // This particular dust sensor returns 0s often, so let&#39;s filter them out by making sure we only
-  // capture and use non-zero LPO values for our calculations once we get a good reading.
-  if (lowpulseoccupancy == 0)
-  {
-    lowpulseoccupancy = last_lpo;
-  }
-  else
-  {
-    last_lpo = lowpulseoccupancy;
-  }
+// Original sensor functions (unchanged)
+String getAirQuality() {
+    int quality = aqSensor.slope();
+    String qual = &quot;None&quot;;
 
-  ratio = lowpulseoccupancy / (SENSOR_READING_INTERVAL * 10.0);                   // Integer percentage 0=&gt;100
-  concentration = 1.1 * pow(ratio, 3) - 3.8 * pow(ratio, 2) + 520 * ratio + 0.62; // using spec sheet curve
+    if (quality == AirQualitySensor::FORCE_SIGNAL) {
+        qual = &quot;Danger&quot;;
+    } else if (quality == AirQualitySensor::HIGH_POLLUTION) {
+        qual = &quot;High Pollution&quot;;
+    } else if (quality == AirQualitySensor::LOW_POLLUTION) {
+        qual = &quot;Low Pollution&quot;;
+    } else if (quality == AirQualitySensor::FRESH_AIR) {
+        qual = &quot;Fresh Air&quot;;
+    }
 
-  Serial.printlnf(&quot;LPO: %d&quot;, lowpulseoccupancy);
-  Serial.printlnf(&quot;Ratio: %f%%&quot;, ratio);
-  Serial.printlnf(&quot;Concentration: %f pcs/L&quot;, concentration);
+    return qual;
 }
 
+int getBMEValues(int &amp;temp, int &amp;humidity, int &amp;pressure) {
+    temp = (int)bme.readTemperature();
+    pressure = (int)(bme.readPressure() / 100.0F);
+    humidity = (int)bme.readHumidity();
 
+    return 1;
+}
 
+void getDustSensorReadings() {
+    // This particular dust sensor returns 0s often, so let&#39;s filter them out by making sure we only
+    // capture and use non-zero LPO values for our calculations once we get a good reading.
+    if (lowpulseoccupancy == 0) {
+        lowpulseoccupancy = last_lpo;
+    } else {
+        last_lpo = lowpulseoccupancy;
+    }
 
+    ratio = lowpulseoccupancy / (SENSOR_READING_INTERVAL * 10.0);                   // Integer percentage 0=&gt;100
+    concentration = 1.1 * pow(ratio, 3) - 3.8 * pow(ratio, 2) + 520 * ratio + 0.62; // using spec sheet curve
 
+    Serial.printlnf(&quot;LPO: %d&quot;, lowpulseoccupancy);
+    Serial.printlnf(&quot;Ratio: %f%%&quot;, ratio);
+    Serial.printlnf(&quot;Concentration: %f pcs/L&quot;, concentration);
+}
 
-void updateDisplay(int temp, int humidity, int pressure, String airQuality, int qual_int)
-{
-  SeeedOled.clearDisplay();
+void updateDisplay(int temp, int humidity, int pressure, String airQuality, int qual_int) {
+    SeeedOled.clearDisplay();
 
-  SeeedOled.setTextXY(0, 3);
-  SeeedOled.putString(airQuality);
+    SeeedOled.setTextXY(0, 3);
+    SeeedOled.putString(airQuality);
 
-  SeeedOled.setTextXY(1, 0);
-  SeeedOled.putString(&quot;VOC Levels: &quot;);
-  SeeedOled.putNumber(qual_int);
+    SeeedOled.setTextXY(1, 0);
+    SeeedOled.putString(&quot;VOC Levels: &quot;);
+    SeeedOled.putNumber(qual_int);
 
+    SeeedOled.setTextXY(2, 0);
+    SeeedOled.putString(&quot;Temp: &quot;);
+    SeeedOled.putNumber(temp);
+    SeeedOled.putString(&quot;C&quot;);
 
-  SeeedOled.setTextXY(2, 0);
-  SeeedOled.putString(&quot;Temp: &quot;);
-  SeeedOled.putNumber(temp);
-  SeeedOled.putString(&quot;C&quot;);
+    SeeedOled.setTextXY(3, 0);
+    SeeedOled.putString(&quot;Humidity: &quot;);
+    SeeedOled.putNumber(humidity);
+    SeeedOled.putString(&quot;%&quot;);
 
-  SeeedOled.setTextXY(3, 0);
-  SeeedOled.putString(&quot;Humidity: &quot;);
-  SeeedOled.putNumber(humidity);
-  SeeedOled.putString(&quot;%&quot;);
+    SeeedOled.setTextXY(4, 0);
+    SeeedOled.putString(&quot;Press: &quot;);
+    SeeedOled.putNumber(pressure);
+    SeeedOled.putString(&quot; hPa&quot;);
 
-  SeeedOled.setTextXY(4, 0);
-  SeeedOled.putString(&quot;Press: &quot;);
-  SeeedOled.putNumber(pressure);
-  SeeedOled.putString(&quot; hPa&quot;);
-
-  if (concentration &gt; 1)
-  {
-    SeeedOled.setTextXY(5, 0);
-    SeeedOled.putString(&quot;Dust: &quot;);
-    SeeedOled.putNumber(concentration); // Will cast our float to an int to make it more compact
-    SeeedOled.putString(&quot; pcs/L&quot;);
-  }
+    if (concentration &gt; 1) {
+        SeeedOled.setTextXY(5, 0);
+        SeeedOled.putString(&quot;Dust: &quot;);
+        SeeedOled.putNumber(concentration); // Will cast our float to an int to make it more compact
+        SeeedOled.putString(&quot; pcs/L&quot;);
+    }
 }</code></pre>
 <p> </p>
 </div>
