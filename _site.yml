@@ -7,9 +7,12 @@ navbar:
     - text: "Home"
       icon: fa-home
       href: index.html
-    - text: "Setup Sensor"
+    - text: "Setup Air Quality Sensor"
       icon: fa-wrench
       href: sensorsetup.html
+    - text: "Setup Light Quality Sensor"
+      icon: fa-wrench
+      href: lightsetup.html      
     - text: "Tests"
       icon: fa-battery-three-quarters
       href: battery.html

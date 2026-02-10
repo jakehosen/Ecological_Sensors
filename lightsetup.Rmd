@@ -1,0 +1,236 @@
+---
+title: "Particle Light Sensor Setup"
+author: ""
+output: html_document
+---
+
+## Hooking up the sensor
+![Image of AS726X Light Sensor](as726x.png)
+* Connect SCL, SDA, 3V3, and GND to the pins with the same labels on your Particle Boron or Argon device
+
+
+## Code
+
+```{c eval=FALSE}
+/*
+ * AS726X Spectral Sensor for FNR498 - Particle Boron
+ * Setup sensor and connect to MyGeoHub
+ * Modified for ultra low power mode with 15-minute sleep cycles using cellular
+ */
+
+#include "AS726X.h"
+#include "Particle.h"
+
+// System threading mode for better power management
+SYSTEM_THREAD(ENABLED);
+
+// Function prototypes
+void takeSensorMeasurement();
+void publishSensorData();
+void enterSleepMode();
+void wakeUp();
+void initializeSensor();
+
+AS726X sensor;
+
+// Sensor data fields
+float field1;  // R band
+float field2;  // S band
+float field3;  // T band
+float field4;  // U band
+float field5;  // V band
+float field6;  // W band
+float field7;  // Temperature F
+
+char msg[256];  // Character array for the snprintf Publish Payload
+
+// Keep eventName the same, this helps the webhook forward your data.
+// Change MySiteID to name your device.
+const char * eventName = "ndvi-vals";
+const char * MySiteID = "Martell_OpenSky2";
+
+// Power management variables for Particle Boron (Cellular)
+const unsigned long MEASUREMENT_TIME = 60000;    // 1 minute active time for measurements
+const unsigned long SLEEP_PERIOD = 15 * 60;      // 15 minutes sleep in seconds
+unsigned long activeStartTime = 0;
+bool isActive = true;
+bool measurementTaken = false;
+
+void setup() {
+    Serial.begin(115200);
+    delay(50);
+    
+    // Wait for serial to be ready (optional, for debugging)
+    waitFor(Serial.isConnected, 10000);
+    
+    // Start with cellular on
+    Cellular.on();
+    Particle.connect();
+    
+    // Initialize sensor
+    initializeSensor();
+    
+    Serial.println("AS726X sensor started with cellular power management");
+    activeStartTime = millis();
+    measurementTaken = false;
+}
+
+void loop() {
+    if (isActive) {
+        // Active mode - take measurements and publish data
+        if (!measurementTaken) {
+            takeSensorMeasurement();
+            measurementTaken = true;
+        }
+        
+        // Check if it's time to enter sleep mode
+        if (millis() - activeStartTime >= MEASUREMENT_TIME) {
+            enterSleepMode();
+        }
+        
+        // Small delay to prevent excessive CPU usage
+        delay(100);
+    }
+}
+
+void initializeSensor() {
+    Wire.begin();
+    delay(500);
+    
+    if (sensor.begin()) {
+        Serial.println("AS726X Sensor ready.");
+    } else {
+        Serial.println("AS726X Sensor ERROR!");
+    }
+    
+    delay(1000);
+}
+
+void takeSensorMeasurement() {
+    Serial.println("Taking sensor measurements...");
+    
+    // Wait a moment for sensor to stabilize
+    delay(5000);
+    
+    // Take measurements
+    sensor.takeMeasurements();
+    
+    // Get all spectral readings
+    field1 = sensor.getCalibratedR();
+    field2 = sensor.getCalibratedS();
+    field3 = sensor.getCalibratedT();
+    field4 = sensor.getCalibratedU();
+    field5 = sensor.getCalibratedV();
+    field6 = sensor.getCalibratedW();
+    field7 = sensor.getTemperatureF();
+    
+    // Print all measurements
+    Serial.print("Reading: R[");
+    Serial.print(field1, 2);
+    Serial.print("] S[");
+    Serial.print(field2, 2);
+    Serial.print("] T[");
+    Serial.print(field3, 2);
+    Serial.print("] U[");
+    Serial.print(field4, 2);
+    Serial.print("] V[");
+    Serial.print(field5, 2);
+    Serial.print("] W[");
+    Serial.print(field6, 2);
+    Serial.print("] tempF[");
+    Serial.print(field7, 1);
+    Serial.println("]");
+    Serial.printlnf("MySiteID: %s", MySiteID);
+    
+    // Publish data to Particle Cloud
+    publishSensorData();
+}
+
+void publishSensorData() {
+    // Wait for cloud connection if needed
+    if (!Particle.connected()) {
+        Serial.println("Waiting for cellular cloud connection...");
+        waitFor(Particle.connected, 120000); // Extended timeout for cellular (2 minutes)
+    }
+    
+    if (Particle.connected()) {
+        // Create JSON payload with sensor data
+        snprintf(msg, sizeof(msg),
+            "{\"band_r\":\"%.2f\",\"band_s\":\"%.2f\",\"band_t\":\"%.2f\",\"band_u\":\"%.2f\",\"band_v\":\"%.2f\",\"band_w\":\"%.2f\",\"temp_f\":\"%.1f\",\"deviceid\":\"%s\"}", 
+            field1, field2, field3, field4, field5, field6, field7, MySiteID);
+        
+        Serial.println("Publishing sensor data via cellular...");
+        Serial.println(msg);
+        
+        bool published = Particle.publish(eventName, msg, PRIVATE, NO_ACK);
+        if (published) {
+            Serial.println("Data published successfully to webhook");
+        } else {
+            Serial.println("Failed to publish data");
+        }
+        
+        // Give time for publish to complete (longer for cellular)
+        delay(3000);
+    } else {
+        Serial.println("No cellular connection - skipping publish");
+    }
+}
+
+void enterSleepMode() {
+    Serial.println("Preparing for ultra low power sleep...");
+    Serial.println("Turning off cellular modem...");
+    
+    // Disconnect from Particle Cloud
+    Particle.disconnect();
+    
+    // Turn off cellular modem
+    Cellular.off();
+    
+    // Give sensor time to complete any operations
+    delay(2000);
+    
+    Serial.println("Entering 15-minute sleep mode");
+    Serial.flush(); // Ensure all serial data is sent
+    
+    // Enter ultra low power sleep mode for 15 minutes
+    SystemSleepConfiguration config;
+    config.mode(SystemSleepMode::ULTRA_LOW_POWER)
+          .duration(SLEEP_PERIOD * 1000); // Convert seconds to milliseconds
+    
+    // System will wake up here after 15 minutes
+    SystemSleepResult result = System.sleep(config);
+    
+    // Code resumes here after wake up
+    wakeUp();
+}
+
+void wakeUp() {
+    Serial.begin(115200);
+    delay(1000); // Give serial time to initialize
+    
+    Serial.println("Waking up from 15-minute sleep...");
+    Serial.println("Reinitializing systems...");
+    
+    // Reinitialize sensor
+    initializeSensor();
+    
+    Serial.println("Turning cellular back on...");
+    
+    // Turn cellular back on
+    Cellular.on();
+    
+    // Give cellular time to establish connection (longer than WiFi)
+    delay(5000);
+    
+    // Reconnect to Particle Cloud
+    Particle.connect();
+    
+    Serial.println("Returning to active mode");
+    
+    // Reset timing variables
+    isActive = true;
+    activeStartTime = millis();
+    measurementTaken = false;
+}
+
+```

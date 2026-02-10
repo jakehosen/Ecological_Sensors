@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+
+<meta name="author" content="" />
+
+
+<title>Particle Light Sensor Setup</title>
+
+<script src="site_libs/header-attrs-2.30/header-attrs.js"></script>
+<script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link href="site_libs/bootstrap-3.3.5/css/cosmo.min.css" rel="stylesheet" />
+<script src="site_libs/bootstrap-3.3.5/js/bootstrap.min.js"></script>
+<script src="site_libs/bootstrap-3.3.5/shim/html5shiv.min.js"></script>
+<script src="site_libs/bootstrap-3.3.5/shim/respond.min.js"></script>
+<style>h1 {font-size: 34px;}
+       h1.title {font-size: 38px;}
+       h2 {font-size: 30px;}
+       h3 {font-size: 24px;}
+       h4 {font-size: 18px;}
+       h5 {font-size: 16px;}
+       h6 {font-size: 12px;}
+       code {color: inherit; background-color: rgba(0, 0, 0, 0.04);}
+       pre:not([class]) { background-color: white }</style>
+<script src="site_libs/navigation-1.1/tabsets.js"></script>
+<link href="site_libs/highlightjs-9.12.0/textmate.css" rel="stylesheet" />
+<script src="site_libs/highlightjs-9.12.0/highlight.js"></script>
+<link href="site_libs/font-awesome-6.5.2/css/all.min.css" rel="stylesheet" />
+<link href="site_libs/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet" />
+
+<style type="text/css">
+  code{white-space: pre-wrap;}
+  span.smallcaps{font-variant: small-caps;}
+  span.underline{text-decoration: underline;}
+  div.column{display: inline-block; vertical-align: top; width: 50%;}
+  div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+  ul.task-list{list-style: none;}
+    </style>
+
+<style type="text/css">code{white-space: pre;}</style>
+<script type="text/javascript">
+if (window.hljs) {
+  hljs.configure({languages: []});
+  hljs.initHighlightingOnLoad();
+  if (document.readyState && document.readyState === "complete") {
+    window.setTimeout(function() { hljs.initHighlighting(); }, 0);
+  }
+}
+</script>
+
+
+
+
+
+
+
+
+
+<style type = "text/css">
+.main-container {
+  max-width: 940px;
+  margin-left: auto;
+  margin-right: auto;
+}
+img {
+  max-width:100%;
+}
+.tabbed-pane {
+  padding-top: 12px;
+}
+.html-widget {
+  margin-bottom: 20px;
+}
+button.code-folding-btn:focus {
+  outline: none;
+}
+summary {
+  display: list-item;
+}
+details > summary > p:only-child {
+  display: inline;
+}
+pre code {
+  padding: 0;
+}
+</style>
+
+
+<style type="text/css">
+.dropdown-submenu {
+  position: relative;
+}
+.dropdown-submenu>.dropdown-menu {
+  top: 0;
+  left: 100%;
+  margin-top: -6px;
+  margin-left: -1px;
+  border-radius: 0 6px 6px 6px;
+}
+.dropdown-submenu:hover>.dropdown-menu {
+  display: block;
+}
+.dropdown-submenu>a:after {
+  display: block;
+  content: " ";
+  float: right;
+  width: 0;
+  height: 0;
+  border-color: transparent;
+  border-style: solid;
+  border-width: 5px 0 5px 5px;
+  border-left-color: #cccccc;
+  margin-top: 5px;
+  margin-right: -10px;
+}
+.dropdown-submenu:hover>a:after {
+  border-left-color: #adb5bd;
+}
+.dropdown-submenu.pull-left {
+  float: none;
+}
+.dropdown-submenu.pull-left>.dropdown-menu {
+  left: -100%;
+  margin-left: 10px;
+  border-radius: 6px 0 6px 6px;
+}
+</style>
+
+<script type="text/javascript">
+// manage active state of menu based on current page
+$(document).ready(function () {
+  // active menu anchor
+  href = window.location.pathname
+  href = href.substr(href.lastIndexOf('/') + 1)
+  if (href === "")
+    href = "index.html";
+  var menuAnchor = $('a[href="' + href + '"]');
+
+  // mark the anchor link active (and if it's in a dropdown, also mark that active)
+  var dropdown = menuAnchor.closest('li.dropdown');
+  if (window.bootstrap) { // Bootstrap 4+
+    menuAnchor.addClass('active');
+    dropdown.find('> .dropdown-toggle').addClass('active');
+  } else { // Bootstrap 3
+    menuAnchor.parent().addClass('active');
+    dropdown.addClass('active');
+  }
+
+  // Navbar adjustments
+  var navHeight = $(".navbar").first().height() + 15;
+  var style = document.createElement('style');
+  var pt = "padding-top: " + navHeight + "px; ";
+  var mt = "margin-top: -" + navHeight + "px; ";
+  var css = "";
+  // offset scroll position for anchor links (for fixed navbar)
+  for (var i = 1; i <= 6; i++) {
+    css += ".section h" + i + "{ " + pt + mt + "}\n";
+  }
+  style.innerHTML = "body {" + pt + "padding-bottom: 40px; }\n" + css;
+  document.head.appendChild(style);
+});
+</script>
+
+<!-- tabsets -->
+
+<style type="text/css">
+.tabset-dropdown > .nav-tabs {
+  display: inline-table;
+  max-height: 500px;
+  min-height: 44px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+}
+
+.tabset-dropdown > .nav-tabs > li.active:before, .tabset-dropdown > .nav-tabs.nav-tabs-open:before {
+  content: "\e259";
+  font-family: 'Glyphicons Halflings';
+  display: inline-block;
+  padding: 10px;
+  border-right: 1px solid #ddd;
+}
+
+.tabset-dropdown > .nav-tabs.nav-tabs-open > li.active:before {
+  content: "\e258";
+  font-family: 'Glyphicons Halflings';
+  border: none;
+}
+
+.tabset-dropdown > .nav-tabs > li.active {
+  display: block;
+}
+
+.tabset-dropdown > .nav-tabs > li > a,
+.tabset-dropdown > .nav-tabs > li > a:focus,
+.tabset-dropdown > .nav-tabs > li > a:hover {
+  border: none;
+  display: inline-block;
+  border-radius: 4px;
+  background-color: transparent;
+}
+
+.tabset-dropdown > .nav-tabs.nav-tabs-open > li {
+  display: block;
+  float: none;
+}
+
+.tabset-dropdown > .nav-tabs > li {
+  display: none;
+}
+</style>
+
+<!-- code folding -->
+
+
+
+
+</head>
+
+<body>
+
+
+<div class="container-fluid main-container">
+
+
+
+
+<div class="navbar navbar-inverse  navbar-fixed-top" role="navigation">
+  <div class="container">
+    <div class="navbar-header">
+      <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-bs-toggle="collapse" data-target="#navbar" data-bs-target="#navbar">
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+      <a class="navbar-brand" href="index.html">Sensors</a>
+    </div>
+    <div id="navbar" class="navbar-collapse collapse">
+      <ul class="nav navbar-nav">
+        <li>
+  <a href="index.html">
+    <span class="fa fa-home"></span>
+     
+    Home
+  </a>
+</li>
+<li>
+  <a href="sensorsetup.html">
+    <span class="fa fa-wrench"></span>
+     
+    Setup Sensor
+  </a>
+</li>
+<li>
+  <a href="battery.html">
+    <span class="fa fa-battery-three-quarters"></span>
+     
+    Tests
+  </a>
+</li>
+<li>
+  <a href="datasources.html">
+    <span class="fa fa-columns"></span>
+     
+    Data Synthesis
+  </a>
+</li>
+<li>
+  <a href="https://purdue.brightspace.com/d2l/home/213362">
+    <span class="fa fa-sun"></span>
+     
+    Brightspace
+  </a>
+</li>
+      </ul>
+      <ul class="nav navbar-nav navbar-right">
+        <li>
+  <a href="mailto:jhosen@purdue.edu">
+    <span class="fa fa-envelope-o"></span>
+     
+    Email Prof!
+  </a>
+</li>
+<li>
+  <a href="https://github.com/jakehosen/argon_aq">
+    <span class="fa fa-github"></span>
+     
+    Project GitHub Repo
+  </a>
+</li>
+      </ul>
+    </div><!--/.nav-collapse -->
+  </div><!--/.container -->
+</div><!--/.navbar -->
+
+<div id="header">
+
+
+
+<h1 class="title toc-ignore">Particle Light Sensor Setup</h1>
+<h4 class="author"></h4>
+
+</div>
+
+
+<div id="hooking-up-the-sensor" class="section level2">
+<h2>Hooking up the sensor</h2>
+<p><img src="as726x.png" alt="Image of AS726X Light Sensor" /> * Connect
+SCL, SDA, 3V3, and GND to the pins with the same labels on your Particle
+Boron or Argon device</p>
+</div>
+<div id="code" class="section level2">
+<h2>Code</h2>
+<pre class="c"><code>/*
+ * AS726X Spectral Sensor for FNR498 - Particle Boron
+ * Setup sensor and connect to MyGeoHub
+ * Modified for ultra low power mode with 15-minute sleep cycles using cellular
+ */
+
+#include &quot;AS726X.h&quot;
+#include &quot;Particle.h&quot;
+
+// System threading mode for better power management
+SYSTEM_THREAD(ENABLED);
+
+// Function prototypes
+void takeSensorMeasurement();
+void publishSensorData();
+void enterSleepMode();
+void wakeUp();
+void initializeSensor();
+
+AS726X sensor;
+
+// Sensor data fields
+float field1;  // R band
+float field2;  // S band
+float field3;  // T band
+float field4;  // U band
+float field5;  // V band
+float field6;  // W band
+float field7;  // Temperature F
+
+char msg[256];  // Character array for the snprintf Publish Payload
+
+// Keep eventName the same, this helps the webhook forward your data.
+// Change MySiteID to name your device.
+const char * eventName = &quot;ndvi-vals&quot;;
+const char * MySiteID = &quot;Martell_OpenSky2&quot;;
+
+// Power management variables for Particle Boron (Cellular)
+const unsigned long MEASUREMENT_TIME = 60000;    // 1 minute active time for measurements
+const unsigned long SLEEP_PERIOD = 15 * 60;      // 15 minutes sleep in seconds
+unsigned long activeStartTime = 0;
+bool isActive = true;
+bool measurementTaken = false;
+
+void setup() {
+    Serial.begin(115200);
+    delay(50);
+    
+    // Wait for serial to be ready (optional, for debugging)
+    waitFor(Serial.isConnected, 10000);
+    
+    // Start with cellular on
+    Cellular.on();
+    Particle.connect();
+    
+    // Initialize sensor
+    initializeSensor();
+    
+    Serial.println(&quot;AS726X sensor started with cellular power management&quot;);
+    activeStartTime = millis();
+    measurementTaken = false;
+}
+
+void loop() {
+    if (isActive) {
+        // Active mode - take measurements and publish data
+        if (!measurementTaken) {
+            takeSensorMeasurement();
+            measurementTaken = true;
+        }
+        
+        // Check if it&#39;s time to enter sleep mode
+        if (millis() - activeStartTime &gt;= MEASUREMENT_TIME) {
+            enterSleepMode();
+        }
+        
+        // Small delay to prevent excessive CPU usage
+        delay(100);
+    }
+}
+
+void initializeSensor() {
+    Wire.begin();
+    delay(500);
+    
+    if (sensor.begin()) {
+        Serial.println(&quot;AS726X Sensor ready.&quot;);
+    } else {
+        Serial.println(&quot;AS726X Sensor ERROR!&quot;);
+    }
+    
+    delay(1000);
+}
+
+void takeSensorMeasurement() {
+    Serial.println(&quot;Taking sensor measurements...&quot;);
+    
+    // Wait a moment for sensor to stabilize
+    delay(5000);
+    
+    // Take measurements
+    sensor.takeMeasurements();
+    
+    // Get all spectral readings
+    field1 = sensor.getCalibratedR();
+    field2 = sensor.getCalibratedS();
+    field3 = sensor.getCalibratedT();
+    field4 = sensor.getCalibratedU();
+    field5 = sensor.getCalibratedV();
+    field6 = sensor.getCalibratedW();
+    field7 = sensor.getTemperatureF();
+    
+    // Print all measurements
+    Serial.print(&quot;Reading: R[&quot;);
+    Serial.print(field1, 2);
+    Serial.print(&quot;] S[&quot;);
+    Serial.print(field2, 2);
+    Serial.print(&quot;] T[&quot;);
+    Serial.print(field3, 2);
+    Serial.print(&quot;] U[&quot;);
+    Serial.print(field4, 2);
+    Serial.print(&quot;] V[&quot;);
+    Serial.print(field5, 2);
+    Serial.print(&quot;] W[&quot;);
+    Serial.print(field6, 2);
+    Serial.print(&quot;] tempF[&quot;);
+    Serial.print(field7, 1);
+    Serial.println(&quot;]&quot;);
+    Serial.printlnf(&quot;MySiteID: %s&quot;, MySiteID);
+    
+    // Publish data to Particle Cloud
+    publishSensorData();
+}
+
+void publishSensorData() {
+    // Wait for cloud connection if needed
+    if (!Particle.connected()) {
+        Serial.println(&quot;Waiting for cellular cloud connection...&quot;);
+        waitFor(Particle.connected, 120000); // Extended timeout for cellular (2 minutes)
+    }
+    
+    if (Particle.connected()) {
+        // Create JSON payload with sensor data
+        snprintf(msg, sizeof(msg),
+            &quot;{\&quot;band_r\&quot;:\&quot;%.2f\&quot;,\&quot;band_s\&quot;:\&quot;%.2f\&quot;,\&quot;band_t\&quot;:\&quot;%.2f\&quot;,\&quot;band_u\&quot;:\&quot;%.2f\&quot;,\&quot;band_v\&quot;:\&quot;%.2f\&quot;,\&quot;band_w\&quot;:\&quot;%.2f\&quot;,\&quot;temp_f\&quot;:\&quot;%.1f\&quot;,\&quot;deviceid\&quot;:\&quot;%s\&quot;}&quot;, 
+            field1, field2, field3, field4, field5, field6, field7, MySiteID);
+        
+        Serial.println(&quot;Publishing sensor data via cellular...&quot;);
+        Serial.println(msg);
+        
+        bool published = Particle.publish(eventName, msg, PRIVATE, NO_ACK);
+        if (published) {
+            Serial.println(&quot;Data published successfully to webhook&quot;);
+        } else {
+            Serial.println(&quot;Failed to publish data&quot;);
+        }
+        
+        // Give time for publish to complete (longer for cellular)
+        delay(3000);
+    } else {
+        Serial.println(&quot;No cellular connection - skipping publish&quot;);
+    }
+}
+
+void enterSleepMode() {
+    Serial.println(&quot;Preparing for ultra low power sleep...&quot;);
+    Serial.println(&quot;Turning off cellular modem...&quot;);
+    
+    // Disconnect from Particle Cloud
+    Particle.disconnect();
+    
+    // Turn off cellular modem
+    Cellular.off();
+    
+    // Give sensor time to complete any operations
+    delay(2000);
+    
+    Serial.println(&quot;Entering 15-minute sleep mode&quot;);
+    Serial.flush(); // Ensure all serial data is sent
+    
+    // Enter ultra low power sleep mode for 15 minutes
+    SystemSleepConfiguration config;
+    config.mode(SystemSleepMode::ULTRA_LOW_POWER)
+          .duration(SLEEP_PERIOD * 1000); // Convert seconds to milliseconds
+    
+    // System will wake up here after 15 minutes
+    SystemSleepResult result = System.sleep(config);
+    
+    // Code resumes here after wake up
+    wakeUp();
+}
+
+void wakeUp() {
+    Serial.begin(115200);
+    delay(1000); // Give serial time to initialize
+    
+    Serial.println(&quot;Waking up from 15-minute sleep...&quot;);
+    Serial.println(&quot;Reinitializing systems...&quot;);
+    
+    // Reinitialize sensor
+    initializeSensor();
+    
+    Serial.println(&quot;Turning cellular back on...&quot;);
+    
+    // Turn cellular back on
+    Cellular.on();
+    
+    // Give cellular time to establish connection (longer than WiFi)
+    delay(5000);
+    
+    // Reconnect to Particle Cloud
+    Particle.connect();
+    
+    Serial.println(&quot;Returning to active mode&quot;);
+    
+    // Reset timing variables
+    isActive = true;
+    activeStartTime = millis();
+    measurementTaken = false;
+}
+</code></pre>
+</div>
+
+
+
+
+</div>
+
+<script>
+
+// add bootstrap table styles to pandoc tables
+function bootstrapStylePandocTables() {
+  $('tr.odd').parent('tbody').parent('table').addClass('table table-condensed');
+}
+$(document).ready(function () {
+  bootstrapStylePandocTables();
+});
+
+
+</script>
+
+<!-- tabsets -->
+
+<script>
+$(document).ready(function () {
+  window.buildTabsets("TOC");
+});
+
+$(document).ready(function () {
+  $('.tabset-dropdown > .nav-tabs > li').click(function () {
+    $(this).parent().toggleClass('nav-tabs-open');
+  });
+});
+</script>
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>
